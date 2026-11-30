@@ -13,8 +13,12 @@
   function bestUpdate(bucket, key, pct) { const o = bucket[key] || { best: 0, runs: 0 }; o.best = Math.max(o.best, pct); o.runs++; bucket[key] = o; save(); }
 
   const secCount = Math.ceil(words.length / SIZE);
-  const secWords = s => s === "all" ? words : words.slice(s * SIZE, (s + 1) * SIZE);
-  const secLabel = s => s === "all" ? "Tất cả " + words.length + " từ" : "Phần " + (s + 1) + " · " + (s * SIZE + 1) + "–" + Math.min((s + 1) * SIZE, words.length);
+  const LO = window.N4_LESSON_OF || [];
+  const lessonList = [...new Set(LO.filter(Boolean))].sort((a, b) => a - b);
+  const isL = s => typeof s === "string" && s[0] === "L";
+  const secWords = s => s === "all" ? words : isL(s) ? words.filter((w, i) => (LO[i] || 0) === +s.slice(1)) : words.slice(s * SIZE, (s + 1) * SIZE);
+  const secLabel = s => s === "all" ? "Tất cả " + words.length + " từ" : isL(s) ? (s === "L0" ? "Chưa gắn bài" : "Bài " + s.slice(1)) + " · " + secWords(s).length + " từ" : "Phần " + (s + 1) + " · " + (s * SIZE + 1) + "–" + Math.min((s + 1) * SIZE, words.length);
+  const parseSec = v => v === "all" || isL(v) ? v : +v;
   const hasKanji = w => /[一-鿿]/.test(w.kanji) && w.kanji !== w.hiragana;
   const hints = w => [...w.kanji].filter(c => K[c]).map(c => c + " " + K[c][0] + " – " + K[c][1]);
 
@@ -123,7 +127,10 @@
     card.append(el("h2", "", "Trắc nghiệm từ vựng"), el("p", "muted", "Nhìn chữ → chọn đáp án thật nhanh. Đáp án nhiễu lấy từ cùng phần. Phím 1–4 để chọn, Enter để sang câu tiếp."));
     const secSel = el("select"); secSel.id = "qz-sec";
     const all = el("option", "", secLabel("all")); all.value = "all"; secSel.append(all);
-    for (let s = 0; s < secCount; s++) { const o = el("option", "", secLabel(s)); o.value = s; secSel.append(o); }
+    const g1 = el("optgroup"); g1.label = "Theo khối 50 từ";
+    for (let s = 0; s < secCount; s++) { const o = el("option", "", secLabel(s)); o.value = s; g1.append(o); }
+    secSel.append(g1);
+    if (lessonList.length) { const g2 = el("optgroup"); g2.label = "Theo bài Minna II"; lessonList.forEach(l => { const o = el("option", "", secLabel("L" + l)); o.value = "L" + l; g2.append(o); }); secSel.append(g2); }
     try { const sv = localStorage.getItem("memories:n4-section"); if (sv) secSel.value = sv; } catch {}
     const modes = el("div", "mode-pills");
     let mode = "meaning";
@@ -138,9 +145,9 @@
     const go = el("button", "primary", "Bắt đầu"); go.type = "button";
     const area = el("div", "qz-area");
     const start = () => {
-      const sec = secSel.value === "all" ? "all" : +secSel.value;
+      const sec = parseSec(secSel.value);
       let qs = vocabQuestions(sec, mode);
-      if (secSel.value === "all") qs = qs.slice(0, 50);
+      if (qs.length > 50) qs = qs.slice(0, 50);
       if (!qs.length) { area.textContent = "Không có câu hỏi phù hợp."; return; }
       card.hidden = true;
       runQuiz(area, qs, {
@@ -151,7 +158,7 @@
     };
     go.addEventListener("click", start);
     const row = el("div", "qz-setup"); row.append(secSel, modes, go);
-    card.append(row, best, el("p", "muted small", "Chọn \"Tất cả\" sẽ lấy ngẫu nhiên 50 câu từ toàn bộ " + words.length + " từ."));
+    card.append(row, best, el("p", "muted small", "Nếu phần chọn có hơn 50 từ (ví dụ \"Tất cả\"), sẽ lấy ngẫu nhiên 50 câu."));
     root.append(card, area);
   }
 
@@ -257,7 +264,7 @@
   function renderProgress() {
     const root = $("tab-progress"); root.replaceChildren();
     const cp = fcKnown();
-    const p1 = el("div", "panel"); p1.append(el("h2", "", "Từ vựng theo phần"));
+    const p1 = el("div", "panel"); p1.append(el("h2", "", "Từ vựng theo phần và theo bài"));
     const t = el("table", "pg"); t.append(...["Phần", "Đã nhớ", "Đang học", "Trắc nghiệm nghĩa", "Trắc nghiệm đọc"].map(h => el("th", "", h)));
     const tb = el("tbody");
     for (let s = 0; s < secCount; s++) {
@@ -267,6 +274,13 @@
       [secLabel(s), k + " / " + ws.length, l, qm ? qm.best + "%" : "—", qr ? qr.best + "%" : "—"].forEach(v => tr.append(el("td", "", v)));
       tb.append(tr);
     }
+    lessonList.forEach(l => {
+      const ws = secWords("L" + l); let k = 0, lr = 0;
+      ws.forEach(w => { const x = cp[w.id]?.status; if (x === "known") k++; else if (x === "learning") lr++; });
+      const tr = el("tr"); const qm = st.quiz["L" + l + ":meaning"], qr = st.quiz["L" + l + ":read"];
+      [secLabel("L" + l), k + " / " + ws.length, lr, qm ? qm.best + "%" : "—", qr ? qr.best + "%" : "—"].forEach(v => tr.append(el("td", "", v)));
+      tb.append(tr);
+    });
     t.append(tb); p1.append(t);
     const p2 = el("div", "panel"); p2.append(el("h2", "", "Ngữ pháp theo bài"));
     const lessons = [...new Set(G.map(g => g.lesson))].sort((a, b) => a - b);
