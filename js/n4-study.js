@@ -1,6 +1,9 @@
 /* JLPT N4 study tabs: vocab quiz, grammar, exams, progress. Data: N4_VOCABULARY, N4_GRAMMAR, N4_KANJI. */
 (() => {
   "use strict";
+  // Đường dẫn tính từ vị trí file script (không phụ thuộc trang mở là /flashcards hay /flashcards/index.html).
+  const SCRIPT_URL = document.currentScript ? document.currentScript.src : location.href;
+  const ASSET = p => new URL("../" + p, SCRIPT_URL).href;
   const words = window.N4_VOCABULARY || [], G = window.N4_GRAMMAR || [], K = window.N4_KANJI || {};
   const KEY = "memories:n4-study:v1", FC = "memories:n4-flashcards:v1", SIZE = 50;
   const $ = id => document.getElementById(id);
@@ -217,7 +220,7 @@
   }
 
   /* ---------- exams ---------- */
-  const D = "../Đề n4 các năm qua/";
+  const D = ASSET("Đề n4 các năm qua/");
   const exams = [
     ["12-2025", "11.N4 12-2025", "11.N4 12-2025  (260409).pdf", "11.Script N4 12-2025 _260410.pdf", "MP3-N4 12.2025 Choukai.mp3"],
     ["7-2025", "10.N4 7-2025", "10.N4 7-2025  (260409).pdf", "10.Script N4 7-2025 _260409.pdf", "MP3-N4 Choukai 07.2025 [Original].mp3"],
@@ -251,7 +254,7 @@
       r.append(el("strong", "", label));
       const links = el("div", "ex-links");
       const add = (t, href) => { const a = el("a", "", t); a.href = href; a.target = "_blank"; a.rel = "noopener"; links.append(a); };
-      if (ex) { const rb = el("a", "btn-run", "Làm & chấm"); rb.href = "#"; rb.addEventListener("click", e => { e.preventDefault(); openRunner(label); }); links.append(rb); add("PDF đề (không nghe)", ex.file); }
+      if (ex) { const rb = el("a", "btn-run", "Làm & chấm"); rb.href = "#"; rb.addEventListener("click", e => { e.preventDefault(); openRunner(label); }); links.append(rb); add("PDF đề (không nghe)", ASSET("flashcards/" + ex.file)); }
       if (LOCAL) {
         add("Đề gốc", url(dir, pdf)); add("Script nghe", url(dir, script));
         if (!audio) links.append(el("span", "muted small", "audio: chỉ có file .rar"));
@@ -347,7 +350,7 @@
       pdfCol.replaceChildren(el("p", "muted", "Đang tải đề…"));
       try {
         const lib = await loadPdfJs();
-        const url = ex.file;
+        const url = ASSET("flashcards/" + ex.file);
         const pdf = pdfCache[label] || (pdfCache[label] = await lib.getDocument(url).promise);
         if (renderSection.t !== token) return;
         pdfCol.replaceChildren();
@@ -362,7 +365,7 @@
         }
       } catch (e) {
         pdfCol.replaceChildren(el("p", "muted", "Không hiển thị được PDF: " + e.message));
-        const a = el("a", "btn", "Mở PDF ở tab mới"); a.href = ex.file; a.target = "_blank"; pdfCol.append(a);
+        const a = el("a", "btn", "Mở PDF ở tab mới"); a.href = ASSET("flashcards/" + ex.file); a.target = "_blank"; pdfCol.append(a);
       }
     }
     renderSection();
