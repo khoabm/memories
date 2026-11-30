@@ -233,30 +233,37 @@
     ["Luyện đề 01", "LĐ N4-01", "LĐ N4-01.pdf", "Script Luyện đề N4-01.pdf", "File nghe LĐ N4-01.mp3"]
   ];
   const url = (dir, f) => D + encodeURIComponent(dir) + "/" + encodeURIComponent(f);
+  // ?online=1 giả lập bản online (ẩn link tới thư mục đề gốc) để thử trên máy.
+  const LOCAL = !/[?&]online=1/.test(location.search) && (location.protocol === "file:" || ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname));
   function renderExams() {
     const root = $("tab-exams"); root.replaceChildren();
     const p = el("div", "panel");
-    p.append(el("h2", "", "Đề N4 các năm"), el("p", "muted", "Mở đề → làm theo giờ thi (chữ–từ vựng 30′, ngữ pháp + đọc hiểu 60′, nghe 35′) → đối chiếu file đáp án → ghi điểm vào ô bên phải để theo dõi. Nên làm lại các câu sai."));
-    const key = el("a", "btn", "Đáp án tất cả các đề (PDF)");
-    key.href = D + encodeURIComponent("ĐÁP ÁN JLPT N4 (update 10.4.2026).pdf"); key.target = "_blank"; key.rel = "noopener";
-    p.append(key);
+    p.append(el("h2", "", "Đề N4 các năm"), el("p", "muted", "Bấm \"Làm & chấm\": đề PDF hiện bên trái, chọn đáp án 1–4 ở bảng bên phải rồi chấm bài (tự tính điểm từng phần, bỏ phần nghe). Làm theo giờ thi: chữ–từ vựng 30′, ngữ pháp + đọc hiểu 60′. Ghi điểm/ghi chú vào ô bên phải để theo dõi."));
+    if (LOCAL) {
+      const key = el("a", "btn", "Đáp án tất cả các đề (PDF)");
+      key.href = D + encodeURIComponent("ĐÁP ÁN JLPT N4 (update 10.4.2026).pdf"); key.target = "_blank"; key.rel = "noopener";
+      p.append(key);
+    }
     const tbl = el("div", "ex-list");
     exams.forEach(([label, dir, pdf, script, audio]) => {
+      const ex = (window.N4_EXAMS || {})[label];
       const r = el("div", "ex-row");
       r.append(el("strong", "", label));
       const links = el("div", "ex-links");
-      const add = (t, f) => { const a = el("a", "", t); a.href = url(dir, f); a.target = "_blank"; a.rel = "noopener"; links.append(a); };
-      add("Đề", pdf); add("Script nghe", script);
-      if ((window.N4_EXAMS || {})[label]) { const rb = el("a", "btn-run", "Làm & chấm"); rb.href = "#"; rb.addEventListener("click", e => { e.preventDefault(); openRunner(label); }); links.append(rb); }
-      if (!audio) links.append(el("span", "muted small", "audio: chỉ có file .rar"));
+      const add = (t, href) => { const a = el("a", "", t); a.href = href; a.target = "_blank"; a.rel = "noopener"; links.append(a); };
+      if (ex) { const rb = el("a", "btn-run", "Làm & chấm"); rb.href = "#"; rb.addEventListener("click", e => { e.preventDefault(); openRunner(label); }); links.append(rb); add("PDF đề (không nghe)", ex.file); }
+      if (LOCAL) {
+        add("Đề gốc", url(dir, pdf)); add("Script nghe", url(dir, script));
+        if (!audio) links.append(el("span", "muted small", "audio: chỉ có file .rar"));
+      }
       r.append(links);
-      if (audio) { const au = el("audio"); au.controls = true; au.preload = "none"; au.src = url(dir, audio); r.append(au); }
+      if (LOCAL && audio) { const au = el("audio"); au.controls = true; au.preload = "none"; au.src = url(dir, audio); r.append(au); }
       const sc = el("input"); sc.type = "text"; sc.placeholder = "Điểm / ghi chú (vd 98/180)"; sc.value = st.exams[label] || "";
       sc.addEventListener("change", () => { st.exams[label] = sc.value.trim(); save(); });
       r.append(sc);
       tbl.append(r);
     });
-    p.append(tbl, el("p", "muted small", "Các file đề nằm trong thư mục \"Đề n4 các năm qua\" cùng cấp với repo; link chỉ mở được khi chạy trên máy có thư mục này."));
+    p.append(tbl, el("p", "muted small", LOCAL ? "Bản chạy trên máy: link \"Đề gốc\", script và audio mở từ thư mục \"Đề n4 các năm qua\" cùng cấp với repo." : "Bản online chỉ có phần chữ–từ vựng, ngữ pháp, đọc hiểu (đã cắt phần nghe). Audio và script nghe chỉ dùng được khi chạy trên máy có thư mục đề gốc."));
     root.append(p);
   }
 
@@ -340,7 +347,7 @@
       pdfCol.replaceChildren(el("p", "muted", "Đang tải đề…"));
       try {
         const lib = await loadPdfJs();
-        const url = D + encodeURIComponent(ex.dir) + "/" + encodeURIComponent(ex.pdf);
+        const url = ex.file;
         const pdf = pdfCache[label] || (pdfCache[label] = await lib.getDocument(url).promise);
         if (renderSection.t !== token) return;
         pdfCol.replaceChildren();
@@ -355,7 +362,7 @@
         }
       } catch (e) {
         pdfCol.replaceChildren(el("p", "muted", "Không hiển thị được PDF: " + e.message));
-        const a = el("a", "btn", "Mở PDF ở tab mới"); a.href = D + encodeURIComponent(ex.dir) + "/" + encodeURIComponent(ex.pdf); a.target = "_blank"; pdfCol.append(a);
+        const a = el("a", "btn", "Mở PDF ở tab mới"); a.href = ex.file; a.target = "_blank"; pdfCol.append(a);
       }
     }
     renderSection();
