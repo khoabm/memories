@@ -245,6 +245,6 @@
 "携":["HUỀ","Tay (扌) với chim (隹): mang theo"],
 "帯":["ĐỚI","Dây trang trí trên khăn (巾): đai"],
 "剣":["KIẾM","Mọi (僉) với dao (刂): thanh kiếm"],
-"毎":["MỖI","Người (母 mẹ) và nét: mỗi"],
+"毎":["MỖI","Mẹ (母) đội nét trên đầu: mỗi ngày"],
 "週":["CHU","Chạy (辶) chu (周): vòng tuần"]
 });
