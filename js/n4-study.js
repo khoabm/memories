@@ -236,7 +236,7 @@
   function renderExams() {
     const root = $("tab-exams"); root.replaceChildren();
     const p = el("div", "panel");
-    p.append(el("h2", "", "Đề N4 các năm"), el("p", "muted", "Mở đề → làm trong 105 phút (ngôn ngữ–từ vựng–ngữ pháp–đọc hiểu: 105 ′ + nghe 35 ′) → đối chiếu đáp án → ghi điểm để theo dõi. Nên làm lại các câu sai ở đề cũ."));
+    p.append(el("h2", "", "Đề N4 các năm"), el("p", "muted", "Mở đề → làm theo giờ thi (chữ–từ vựng 30′, ngữ pháp + đọc hiểu 60′, nghe 35′) → đối chiếu file đáp án → ghi điểm vào ô bên phải để theo dõi. Nên làm lại các câu sai."));
     const key = el("a", "btn", "Đáp án tất cả các đề (PDF)");
     key.href = D + encodeURIComponent("ĐÁP ÁN JLPT N4 (update 10.4.2026).pdf"); key.target = "_blank"; key.rel = "noopener";
     p.append(key);
