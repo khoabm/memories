@@ -247,6 +247,7 @@
       const links = el("div", "ex-links");
       const add = (t, f) => { const a = el("a", "", t); a.href = url(dir, f); a.target = "_blank"; a.rel = "noopener"; links.append(a); };
       add("Đề", pdf); add("Script nghe", script);
+      if ((window.N4_EXAMS || {})[label]) { const rb = el("a", "btn-run", "Làm & chấm"); rb.href = "#"; rb.addEventListener("click", e => { e.preventDefault(); openRunner(label); }); links.append(rb); }
       if (!audio) links.append(el("span", "muted small", "audio: chỉ có file .rar"));
       r.append(links);
       if (audio) { const au = el("audio"); au.controls = true; au.preload = "none"; au.src = url(dir, audio); r.append(au); }
@@ -257,6 +258,104 @@
     });
     p.append(tbl, el("p", "muted small", "Các file đề nằm trong thư mục \"Đề n4 các năm qua\" cùng cấp với repo; link chỉ mở được khi chạy trên máy có thư mục này."));
     root.append(p);
+  }
+
+  /* ---------- exam runner (PDF + answer sheet, auto-grade) ---------- */
+  const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+  const PDFJS_WORKER = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  function loadPdfJs() {
+    if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+    return new Promise((ok, no) => {
+      const s = document.createElement("script"); s.src = PDFJS;
+      s.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER; ok(window.pdfjsLib); };
+      s.onerror = () => no(new Error("Không tải được pdf.js (cần mạng)."));
+      document.head.append(s);
+    });
+  }
+  const pdfCache = {};
+  function examQuestions(sec) {
+    const qs = [];
+    sec.groups.forEach(([label, from, str]) => { [...str].forEach((c, i) => qs.push({ key: sec.id + ":" + (from + i), n: from + i, g: label, ans: +c })); });
+    return qs;
+  }
+  function openRunner(label) {
+    const ex = window.N4_EXAMS[label], root = $("tab-exams");
+    st.runs = st.runs || {};
+    const run = st.runs[label] = st.runs[label] || { a: {} };
+    let secIdx = 0, graded = false;
+    root.replaceChildren();
+    const top = el("div", "er-top");
+    const back = el("button", "outline", "← Danh sách đề"); back.type = "button"; back.addEventListener("click", renderExams);
+    top.append(back, el("strong", "", ex.title + " · bỏ phần nghe"));
+    const tabs = el("div", "mode-pills er-tabs");
+    ex.sections.forEach((s, i) => { const b = el("button", i === 0 ? "selected" : "", s.name); b.type = "button"; b.addEventListener("click", () => { secIdx = i; [...tabs.children].forEach(x => x.classList.toggle("selected", x === b)); renderSection(); }); tabs.append(b); });
+    const body = el("div", "er-body");
+    const pdfCol = el("div", "er-pdf"), sheet = el("aside", "er-sheet");
+    body.append(pdfCol, sheet);
+    root.append(top, tabs, body);
+
+    function sectionScore(sec) { const qs = examQuestions(sec); let c = 0; qs.forEach(q => { if (run.a[q.key] === q.ans) c++; }); return [c, qs.length]; }
+    function renderSheet() {
+      sheet.replaceChildren();
+      const sec = ex.sections[secIdx], qs = examQuestions(sec);
+      let curG = null, box = null;
+      qs.forEach(q => {
+        if (q.g !== curG) { curG = q.g; sheet.append(el("div", "sh-g", curG)); box = el("div", "sh-grid"); sheet.append(box); }
+        const row = el("div", "sh-q"); row.append(el("span", "sh-n", q.n));
+        for (let k = 1; k <= 4; k++) {
+          const b = el("button", "sh-opt", k); b.type = "button";
+          if (run.a[q.key] === k) b.classList.add("sel");
+          if (graded) { if (k === q.ans) b.classList.add("ok"); else if (run.a[q.key] === k) b.classList.add("bad"); b.disabled = true; }
+          b.addEventListener("click", () => { run.a[q.key] = run.a[q.key] === k ? undefined : k; save(); renderSheet(); });
+          row.append(b);
+        }
+        if (graded && run.a[q.key] == null) row.classList.add("miss");
+        box.append(row);
+      });
+      const done = qs.filter(q => run.a[q.key] != null).length;
+      sheet.append(el("p", "muted small", "Đã chọn " + done + " / " + qs.length + " câu trong phần này."));
+      const act = el("div", "er-act");
+      if (!graded) { const gb = el("button", "primary", "Chấm bài (cả 3 phần)"); gb.type = "button"; gb.addEventListener("click", grade); act.append(gb); }
+      else { const rb = el("button", "outline", "Làm lại"); rb.type = "button"; rb.addEventListener("click", () => { run.a = {}; graded = false; save(); renderSection(); }); act.append(rb); }
+      sheet.append(act);
+      if (graded) {
+        const res = el("div", "er-res"); let C = 0, T = 0;
+        ex.sections.forEach(s => { const [c, t] = sectionScore(s); C += c; T += t; res.append(el("div", "", s.name + ": " + c + " / " + t)); });
+        res.prepend(el("strong", "", "Tổng: " + C + " / " + T + " (" + Math.round(C / T * 100) + "%)"));
+        sheet.append(res);
+      }
+    }
+    function grade() {
+      graded = true; let C = 0, T = 0; const parts = [];
+      ex.sections.forEach(s => { const [c, t] = sectionScore(s); C += c; T += t; parts.push(s.name + " " + c + "/" + t); });
+      st.exams[label] = "Tự chấm " + C + "/" + T + " (" + Math.round(C / T * 100) + "%) · " + parts.join(" · ");
+      save(); renderSheet();
+    }
+    async function renderSection() {
+      renderSheet();
+      const sec = ex.sections[secIdx], token = {}; renderSection.t = token;
+      pdfCol.replaceChildren(el("p", "muted", "Đang tải đề…"));
+      try {
+        const lib = await loadPdfJs();
+        const url = D + encodeURIComponent(ex.dir) + "/" + encodeURIComponent(ex.pdf);
+        const pdf = pdfCache[label] || (pdfCache[label] = await lib.getDocument(url).promise);
+        if (renderSection.t !== token) return;
+        pdfCol.replaceChildren();
+        const w = Math.min(760, Math.max(320, pdfCol.clientWidth || 640)), dpr = window.devicePixelRatio || 1;
+        for (let p = sec.pages[0]; p <= Math.min(sec.pages[1], pdf.numPages); p++) {
+          if (renderSection.t !== token) return;
+          const page = await pdf.getPage(p), v0 = page.getViewport({ scale: 1 }), sc = w / v0.width;
+          const vp = page.getViewport({ scale: sc * dpr }), c = document.createElement("canvas");
+          c.width = vp.width; c.height = vp.height; c.style.width = w + "px"; c.className = "er-page";
+          pdfCol.append(c);
+          await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+        }
+      } catch (e) {
+        pdfCol.replaceChildren(el("p", "muted", "Không hiển thị được PDF: " + e.message));
+        const a = el("a", "btn", "Mở PDF ở tab mới"); a.href = D + encodeURIComponent(ex.dir) + "/" + encodeURIComponent(ex.pdf); a.target = "_blank"; pdfCol.append(a);
+      }
+    }
+    renderSection();
   }
 
   /* ---------- progress ---------- */
