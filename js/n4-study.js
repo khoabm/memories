@@ -310,6 +310,7 @@
           row.append(b);
         }
         if (graded && run.a[q.key] == null) row.classList.add("miss");
+        if (graded && ex.doubts && ex.doubts[q.key]) { row.classList.add("doubt"); row.title = ex.doubts[q.key]; row.querySelector(".sh-n").textContent = "⚠" + q.n; }
         box.append(row);
       });
       const done = qs.filter(q => run.a[q.key] != null).length;
@@ -323,6 +324,8 @@
         ex.sections.forEach(s => { const [c, t] = sectionScore(s); C += c; T += t; res.append(el("div", "", s.name + ": " + c + " / " + t)); });
         res.prepend(el("strong", "", "Tổng: " + C + " / " + T + " (" + Math.round(C / T * 100) + "%)"));
         sheet.append(res);
+        const dk = ex.doubts ? Object.keys(ex.doubts) : [];
+        if (dk.length) { const d = el("div", "er-doubt"); d.append(el("strong", "", "⚠ Câu cần lưu ý (đáp án theo PDF)")); dk.forEach(k => { const [sid, n] = k.split(":"); const sname = (ex.sections.find(s => s.id === sid) || {}).name; d.append(el("p", "", sname + " câu " + n + ": " + ex.doubts[k])); }); sheet.append(d); }
       }
     }
     function grade() {
